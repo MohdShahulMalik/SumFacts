@@ -43,11 +43,15 @@ export default function CategorySummaries() {
         return res.json();
       });
 
-    Promise.all([
-      fetchSummaries(previouosDate, 10, "previous-day"),
-      fetchSummaries(currentDate, 5, "current-day"),
-    ])
-      .then(([previousDayNews, currentDayNews]) => {
+    // Fetch sequentially (previous-day, then current-day) instead of in
+    // parallel, so the two GNews calls don't hit the per-second rate limit.
+    fetchSummaries(previouosDate, 10, "previous-day")
+      .then((previousDayNews) =>
+        fetchSummaries(currentDate, 5, "current-day").then(
+          (currentDayNews) => ({ previousDayNews, currentDayNews }),
+        ),
+      )
+      .then(({ previousDayNews, currentDayNews }) => {
         const previousDaySummaries = previousDayNews.summarizedArticles ?? [];
         const previousDaySummariesUrls = previousDayNews.urls ?? [];
         const currentDaySummaries = currentDayNews.summarizedArticles ?? [];
