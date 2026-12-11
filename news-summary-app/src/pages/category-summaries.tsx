@@ -13,14 +13,29 @@ dayjs.extend(advancedFormat);
 export default function CategorySummaries() {
   let { category } = useParams();
   category = category as string;
-  const [summaries, setSummaries] = useState<string[]>([]);
-  const [urls, setUrls] = useState<string[]>([]);
+  const [currentDaySummaries, setCurrentDaySummaries] = useState<string[]>([]);
+  const [currentDayUrls, setCurrentDayUrls] = useState<string[]>([]);
+  const [previousDaySummaries, setPreviousDaySummaries] = useState<string[]>([]);
+  const [previousDayUrls, setPreviousDayUrls] = useState<string[]>([]);
   const [date, setDate] = useState(dayjs());
   const [loadError, setLoadError] = useState<string | null>(null);
+  // True once both day requests have settled (success or failure), so an
+  // empty-but-successful response can show the no-articles state instead
+  // of the loading skeleton forever.
+  const [loaded, setLoaded] = useState(false);
+
+  // Current day first, matching the previous render order.
+  const summaries = [...currentDaySummaries, ...previousDaySummaries];
+  const urls = [...currentDayUrls, ...previousDayUrls];
 
   useEffect(() => {
-    setSummaries([]);
+    const controller = new AbortController();
+    setCurrentDaySummaries([]);
+    setCurrentDayUrls([]);
+    setPreviousDaySummaries([]);
+    setPreviousDayUrls([]);
     setLoadError(null);
+    setLoaded(false);
 
     const previouosDate = date.subtract(1, "day").toISOString();
     const currentDate = date.toISOString();
@@ -32,6 +47,7 @@ export default function CategorySummaries() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ day, numNews }),
+        signal: controller.signal,
       }).then(async (res) => {
         if (!res.ok) {
           const body = await res.text().catch(() => "(unreadable body)");
@@ -43,37 +59,52 @@ export default function CategorySummaries() {
         return res.json();
       });
 
-    // Fetch sequentially (previous-day, then current-day) instead of in
-    // parallel, so the two GNews calls don't hit the per-second rate limit.
-    fetchSummaries(previouosDate, 10, "previous-day")
-      .then((previousDayNews) =>
-        fetchSummaries(currentDate, 5, "current-day").then(
-          (currentDayNews) => ({ previousDayNews, currentDayNews }),
-        ),
-      )
-      .then(({ previousDayNews, currentDayNews }) => {
-        const previousDaySummaries = previousDayNews.summarizedArticles ?? [];
-        const previousDaySummariesUrls = previousDayNews.urls ?? [];
-        const currentDaySummaries = currentDayNews.summarizedArticles ?? [];
-        const currentDaySummariesUrls = currentDayNews.urls ?? [];
-        const allSummaries = [...currentDaySummaries, ...previousDaySummaries];
-        const allUrls = [
-          ...currentDaySummariesUrls,
-          ...previousDaySummariesUrls,
-        ];
-        setSummaries(allSummaries);
-        setUrls(allUrls);
-      })
-      .catch((error) => {
-        console.error(
-          `[summaries] failed to load summaries for ${category}:`,
-          error instanceof Error ? error.message : error,
-        );
+    // Fetch both days in parallel and render each as it arrives. The backend
+    // spaces out its GNews calls (and dedupes/caches repeats), so parallel
+    // requests here no longer risk the per-second GNews limit — previously
+    // the page waited for the slower of two sequential pipelines.
+    let failures = 0;
+    let settled = 0;
+    const onSettled = () => {
+      if (controller.signal.aborted) return;
+      settled++;
+      if (settled === 2) setLoaded(true);
+    };
+    const onFailure = (error: unknown) => {
+      if (controller.signal.aborted) return;
+      failures++;
+      console.error(
+        `[summaries] failed to load summaries for ${category}:`,
+        error instanceof Error ? error.message : error,
+      );
+      // Only surface the error state when neither day produced anything.
+      if (failures === 2) {
         setLoadError(
           error instanceof Error ? error.message : "Failed to load summaries",
         );
-      });
-  }, [date]);
+      }
+    };
+
+    fetchSummaries(previouosDate, 10, "previous-day")
+      .then((previousDayNews) => {
+        if (controller.signal.aborted) return;
+        setPreviousDaySummaries(previousDayNews.summarizedArticles ?? []);
+        setPreviousDayUrls(previousDayNews.urls ?? []);
+      })
+      .catch(onFailure)
+      .finally(onSettled);
+
+    fetchSummaries(currentDate, 5, "current-day")
+      .then((currentDayNews) => {
+        if (controller.signal.aborted) return;
+        setCurrentDaySummaries(currentDayNews.summarizedArticles ?? []);
+        setCurrentDayUrls(currentDayNews.urls ?? []);
+      })
+      .catch(onFailure)
+      .finally(onSettled);
+
+    return () => controller.abort();
+  }, [date, category]);
 
   return (
     <main className={styles["summaries-body"]}>
@@ -118,6 +149,10 @@ export default function CategorySummaries() {
       ) : loadError ? (
         <p role="alert" className={styles["load-error"]}>
           Couldn’t load the summaries right now. Please try again.
+        </p>
+      ) : loaded ? (
+        <p className={styles["load-error"]}>
+          No articles available for this day yet. Please check back later.
         </p>
       ) : (
         <LoadingSkeleton />
