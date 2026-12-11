@@ -33,6 +33,16 @@ export type NewsSummariesRecord = {
     urls: string[];
 }
 
+export type ExtractedArticle = {
+    url: string;
+    text: string;
+};
+
+export type SummarizedArticle = {
+    url: string;
+    summary: string;
+};
+
 export type Claim = {
     claim: string;
 };
