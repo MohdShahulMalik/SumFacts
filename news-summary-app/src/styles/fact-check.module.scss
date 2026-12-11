@@ -34,8 +34,11 @@
     width: 100%;
     max-height: 2.5rem;
     line-height: 1.2;
-    padding: 0.55rem 1.25rem;
-    padding-right: 1rem;
+    /* padding: 0.55rem 1.25rem; */
+    padding-top: 0.55rem;
+    padding-bottom: 1.9rem;
+    padding-right: 1.25rem;
+    padding-left: 1.25rem;
     font-family: inherit;
     font-size: clamp(1rem, 3vw, 1.125rem);
     border: 2px solid transparent;
