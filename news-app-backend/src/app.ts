@@ -17,11 +17,11 @@ import type {
   Claim,
   FactCheckResponse,
 } from "./types.js";
+import { addSummaries, getSummaries } from "./database.js";
 import {
-  addSummaries,
-  getSummaries,
-  recExists,
-} from "./database.js";
+  SummariesCache,
+  SummariesResult,
+} from "./services/summaries-cache.js";
 import { fetchArticleUrls } from "./services/gnews.service.js";
 import { extractArticleTexts } from "./services/article.service.js";
 import { summarizeArticles } from "./services/gemini.service.js";
@@ -30,6 +30,9 @@ import {
   NEWS_CATEGORIES,
   MAX_NUM_NEWS,
   MAX_FACT_CHECK_LENGTH,
+  TODAY_SUMMARIES_FRESH_TTL_MS,
+  TODAY_SUMMARIES_STALE_TTL_MS,
+  PAST_SUMMARIES_CACHE_TTL_MS,
 } from "./config/app-config.js";
 import { logger } from "./logger.js";
 
@@ -89,6 +92,13 @@ app.use("/fact-check", rateLimit(60_000, 10));
 
 const newsSummariesRouter: Router = Router();
 
+// Memory cache + in-flight deduping: cold-cache duplicates (page reloads,
+// parallel previous/current-day tabs) share one pipeline run. Past days use
+// a plain TTL; today (never persisted to SurrealDB, since its Google
+// News-ranking-based story list drifts intraday) uses
+// stale-while-revalidate.
+const summariesCache = new SummariesCache();
+
 newsSummariesRouter.post(
   "/:category",
   async (
@@ -137,82 +147,100 @@ newsSummariesRouter.post(
       return;
     }
 
-    const urls: ArticleUrls = [];
     const requestContext = { category, day, numNews };
+    const isToday = dayjsDay.isSame(dayjs(), "day");
+    const cacheKey = `${category}|${dayjsDay.format("YYYY-MM-DD")}|${numNews}`;
 
-    // Cache lookup. Previously this ran outside any error boundary, so a
-    // SurrealDB hiccup surfaced as an empty 500 with nothing in the logs.
-    let summariesExist = false;
-    try {
-      summariesExist = await recExists(dayjsDay, category, numNews);
-    } catch (error) {
-      logger.error("Failed to check the summaries cache", error, requestContext);
-      res.status(500).json({ error: "Failed to check the summaries cache" });
-      return;
-    }
-
-    if (summariesExist) {
-      try {
+    // No bare cache.get() fast path here: for today, a stale entry must
+    // trigger a background revalidation (getOrRevalidate) instead of being
+    // served forever until hard expiry.
+    const produce = async (): Promise<SummariesResult> => {
+      // One DB read (previously: existence check selecting the whole
+      // record, then a second select to actually read it). Today's
+      // summaries are never persisted, so skip the read entirely.
+      if (!isToday) {
         const newsRecord = await getSummaries(dayjsDay, category, numNews);
-        const summaries = newsRecord?.summaries;
-        const cachedUrls = newsRecord?.urls;
-        if (!summaries || !cachedUrls) {
-          logger.warn("Cache record missing after existence check; regenerating", requestContext);
-        } else {
-          logger.info("Serving cached summaries", { ...requestContext, count: summaries.length });
-          res.json({ summarizedArticles: summaries, urls: cachedUrls });
-          return;
+        if (newsRecord?.summaries && newsRecord?.urls) {
+          logger.info("Serving persisted summaries", {
+            ...requestContext,
+            count: newsRecord.summaries.length,
+          });
+          return {
+            summarizedArticles: newsRecord.summaries,
+            urls: newsRecord.urls,
+          } satisfies SummariesResult;
         }
-      } catch (error) {
-        logger.error("Failed to read the summaries cache", error, requestContext);
-        res.status(500).json({ error: "Failed to read the summaries cache" });
-        return;
       }
-    }
-    try {
-      const fetchedUrls = await fetchArticleUrls(dayjsDay, category, numNews);
-      urls.push(...fetchedUrls);
-    } catch (error) {
-      logger.error("Failed to fetch the articles", error, requestContext);
-      res.status(500).json({ error: "Failed to fetch the articles" });
-      return;
-    }
 
-    let articles: string[] = [];
-    try {
-      articles = await extractArticleTexts(urls);
-    } catch (error) {
-      logger.error("Failed to extract an article", error, { ...requestContext, urlCount: urls.length });
-    }
-
-    try {
+      const fetchedUrls: ArticleUrls = await fetchArticleUrls(
+        dayjsDay,
+        category,
+        numNews,
+      );
+      if (fetchedUrls.length === 0) {
+        // Legitimate empty result, not a failure: e.g. today's window on
+        // the free plan is empty for ~12h after midnight (article delay).
+        // Return empty so the client shows its no-articles state instead
+        // of an error.
+        logger.warn("GNews returned no articles; serving empty result", {
+          ...requestContext,
+        });
+        return { summarizedArticles: [], urls: [] };
+      }
+      const articles = await extractArticleTexts(fetchedUrls);
       if (articles.length === 0) {
-        logger.error("No articles extracted; cannot summarize", undefined, { ...requestContext, urlCount: urls.length });
-        res.status(500).json({ error: "failed to extract articles" });
-        return;
+        throw new Error("failed to extract articles");
       }
 
-      const summarizedArticles: string[] =
-        await summarizeArticles(articles);
-
+      const summarized = await summarizeArticles(articles);
+      // Keep summaries aligned with the urls they actually came from;
+      // articles that failed extraction/summarization are dropped.
+      const summariesResult: SummariesResult = {
+        summarizedArticles: summarized.map((s) => s.summary),
+        urls: summarized.map((s) => s.url),
+      };
       logger.info("Summarized articles", {
         ...requestContext,
         articleCount: articles.length,
-        summaryCount: summarizedArticles.length,
+        summaryCount: summarized.length,
       });
-      if (!dayjsDay.isSame(dayjs(), "day")) {
-        await addSummaries(
+      if (!isToday) {
+        // Persist off the response path; addSummaries logs its own
+        // failures instead of throwing.
+        void addSummaries(
           dayjsDay,
-          summarizedArticles,
-          urls,
+          summariesResult.summarizedArticles,
+          summariesResult.urls,
           category,
           numNews,
         );
       }
-      res.json({ summarizedArticles, urls });
+      return summariesResult;
+    };
+
+    try {
+      // Past days never change: plain TTL. Today drifts intraday (see
+      // TODAY_SUMMARIES_* constants): stale-while-revalidate.
+      const result: SummariesResult = isToday
+        ? await summariesCache.getOrRevalidate(
+            cacheKey,
+            TODAY_SUMMARIES_FRESH_TTL_MS,
+            TODAY_SUMMARIES_STALE_TTL_MS,
+            produce,
+          )
+        : await summariesCache.getOrProduce(
+            cacheKey,
+            PAST_SUMMARIES_CACHE_TTL_MS,
+            produce,
+          );
+      res.json(result);
     } catch (error) {
-      logger.error("Failed to summarize the article", error, { ...requestContext, articleCount: articles.length });
-      res.status(500).json({ error: "Failed to summarize the article" });
+      logger.error("Failed to produce summaries", error, requestContext);
+      res
+        .status(500)
+        .json({
+          error: error instanceof Error ? error.message : "Failed to produce summaries",
+        });
       return;
     }
   },
