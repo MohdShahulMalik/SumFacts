@@ -1,43 +1,39 @@
-@use "./mixins" as *;
+@use "index" as i;
 
-.loading_container {
-  @include flex-center;
-  height: 100vh;
-  height: 100svh;
-  width: 100%;
-  background-color: rgba(0, 0, 0, 0.5);
+.loading {
+  @include i.flex-center;
   position: fixed;
-  top: 0;
-  left: 0;
+  inset: 0;
   z-index: 9999;
+  flex-direction: column;
+  gap: 1rem;
+  background: i.$color-secondary;
+  color: #47534b;
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
-/* .spinner_outter { */
-  /* height: 7rem; */
-  /* width: 7rem; */
-  /* border: 0.5rem solid #fff; */
-  /* border-radius: 50%; */
-  /* border-top-color: #333; */
-  /* border-bottom-color: #333; */
-  /* animation: spin 1s linear infinite; */
-  /* @include flex-center; */
-/* } */
+.indicator {
+  @include i.flex-center;
+  position: relative;
+  width: 3.5rem;
+  height: 3.5rem;
+  color: i.$color-active;
+  font-size: 1.125rem;
 
-.spinner_inner {
-  height: 4rem;
-  width: 4rem;
-  border: 0.5rem solid #fff;
-  border-radius: 50%;
-  border-left-color: #333;
-  /* border-right-color: #333; */
-  animation: spin 1s linear infinite;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 3px solid rgba(i.$color-primary, 0.15);
+    border-top-color: i.$color-primary;
+    border-radius: 50%;
+    animation: spin 1s linear infinite;
+  }
 }
 
 @keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
+  to {
+    transform: rotate(1turn);
   }
 }
