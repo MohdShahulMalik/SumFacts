@@ -4,8 +4,8 @@ import { useParams } from "react-router-dom";
 import styles from "../styles/category-summaries.module.scss";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
 import ReactMarkdown from "react-markdown";
-import previousDayBtn from "../assets/left.png";
-import nextDayBtn from "../assets/right.png";
+import previousDayBtn from "../assets/left.webp";
+import nextDayBtn from "../assets/right.webp";
 import LoadingSkeleton from "../components/loading-skeleton";
 
 dayjs.extend(advancedFormat);

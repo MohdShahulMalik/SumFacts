@@ -1,8 +1,8 @@
 import styles from "../styles/home.module.scss";
 import "../styles/app.scss";
-import summariesImg from "../assets/summaries.png";
-import factCheckImg from "../assets/fact-check.png";
-import timeSavingImg from "../assets/time-saving.png";
+import summariesImg from "../assets/summaries.webp";
+import factCheckImg from "../assets/fact-check.webp";
+import timeSavingImg from "../assets/time-saving.webp";
 import { useAuth0 } from "@auth0/auth0-react";
 
 export default function Home() {

@@ -2,14 +2,14 @@ import { useAuth0 } from "@auth0/auth0-react";
 import { NewsCategory } from "../types.js";
 import styles from "../styles/summaries.module.scss";
 import { Link } from "react-router-dom";
-import generalImg from "../assets/general.jpg";
-import worldImg from "../assets/world.jpg";
-import nationImg from "../assets/nation.jpg";
-import businessImg from "../assets/business.jpg";
-import technologyImg from "../assets/technology.jpg";
-import sportsImg from "../assets/sports.jpg";
-import scienceImg from "../assets/science.jpg";
-import healthImg from "../assets/health.jpg";
+import generalImg from "../assets/general.webp";
+import worldImg from "../assets/world.webp";
+import nationImg from "../assets/nation.webp";
+import businessImg from "../assets/business.webp";
+import technologyImg from "../assets/technology.webp";
+import sportsImg from "../assets/sports.webp";
+import scienceImg from "../assets/science.webp";
+import healthImg from "../assets/health.webp";
 
 export default function Summaries() {
   const newsCategories: NewsCategory[] = [
