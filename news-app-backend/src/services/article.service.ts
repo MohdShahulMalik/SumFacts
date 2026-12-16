@@ -75,13 +75,12 @@ async function extractOne(url: string): Promise<ExtractedArticle | null> {
       .replace(/\s+/g, " ")
       .trim()
       .slice(0, MAX_ARTICLE_TEXT_CHARS);
-    if (text) return { url, text };
+    if (text.length >= 120) return { url, text };
   }
 
   // Fallback: readability rejected the body (short/blocked page) but the
   // extractor still salvaged a description. A 120+ char description plus
-  // title is thin, but enough for Gemini to write a faithful bullet —
-  // better than dropping the article entirely.
+  // title can still supply facts. Gemini skips insufficient sources.
   const description = articleData?.description?.replace(/\s+/g, " ").trim();
   if (description && description.length >= 120) {
     const title = articleData?.title?.trim();
