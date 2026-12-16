@@ -68,7 +68,8 @@ export async function addSummaries(day: Dayjs, summaries: string[], urls: string
     const recordId = new RecordId(`summaries-${category}`, `${day.format("YYYY-MM-DD")}-${numNews}`);
     try{
        const rec = await db
-            .create<NewsSummaries>(recordId)
+            // Replace a rejected cache entry only after regeneration succeeds.
+            .upsert<NewsSummaries>(recordId)
             .content({ summaries, urls });
 
         return rec;

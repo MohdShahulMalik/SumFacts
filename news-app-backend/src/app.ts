@@ -24,7 +24,7 @@ import {
 } from "./services/summaries-cache.js";
 import { fetchArticleUrls } from "./services/gnews.service.js";
 import { extractArticleTexts } from "./services/article.service.js";
-import { summarizeArticles } from "./services/gemini.service.js";
+import { isCompleteSummary, summarizeArticles } from "./services/gemini.service.js";
 import { factCheckClaim } from "./services/fact-check.service.js";
 import {
   NEWS_CATEGORIES,
@@ -160,7 +160,10 @@ newsSummariesRouter.post(
       // summaries are never persisted, so skip the read entirely.
       if (!isToday) {
         const newsRecord = await getSummaries(dayjsDay, category, numNews);
-        if (newsRecord?.summaries && newsRecord?.urls) {
+        if (newsRecord && Array.isArray(newsRecord.summaries) &&
+            Array.isArray(newsRecord.urls) && newsRecord.summaries.length > 0 &&
+            newsRecord.summaries.length === newsRecord.urls.length &&
+            newsRecord.summaries.every(isCompleteSummary)) {
           logger.info("Serving persisted summaries", {
             ...requestContext,
             count: newsRecord.summaries.length,
@@ -170,6 +173,7 @@ newsSummariesRouter.post(
             urls: newsRecord.urls,
           } satisfies SummariesResult;
         }
+        if (newsRecord) logger.warn("Regenerating incomplete cached summaries", requestContext);
       }
 
       const fetchedUrls: ArticleUrls = await fetchArticleUrls(
