@@ -2,85 +2,68 @@ import { useState, useEffect, useRef } from "react";
 import ReactMarkdown from "react-markdown";
 import styles from "../styles/fact-check.module.scss";
 
-async function fetchFactCheck(
-  claimOrNews: string,
-): Promise<[string, string, string[], string[]]> {
+type FactCheckResult = {
+  assessment: string;
+  references: string[];
+  referenceTitles: string[];
+};
+
+async function fetchFactCheck(claim: string, signal: AbortSignal): Promise<FactCheckResult> {
   const response = await fetch("/fact-check", {
     method: "POST",
+    signal,
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ claim: claimOrNews }),
+    body: JSON.stringify({ claim }),
   });
 
   if (!response.ok) {
-    const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.error ?? `Fact-check request failed (${response.status})`);
+    throw new Error(`Fact-check request failed (${response.status})`);
   }
 
-  const data = await response.json();
-  const res = data.assessment as string;
-  const html = data.searchHtml ?? "";
-  // html = "\"" + html + "\"";
-  // html = JSON.parse(html);
-
-  return [res, html, data.references ?? [], data.referenceTitles ?? []];
+  const data: FactCheckResult = await response.json();
+  if (!data.assessment?.trim()) throw new Error("Missing assessment");
+  return data;
 }
 
 export default function FactCheck() {
   const [input, setInput] = useState<string>("");
-  const [claimOrNews, setClaimOrNews] = useState<string>("");
-  const [result, setResult] = useState<string>("");
-  const [googleHtml, setGoogleHtml] = useState<string>("");
-  const [resReferences, setResReferences] = useState<string[]>([]);
-  const [resReferencesTitles, setResReferencesTitles] = useState<string[]>([]);
-  const [error, setError] = useState<string>("");
-  const isFirstRender = useRef<boolean>(true);
-  const isFirstResult = useRef<boolean>(true);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<FactCheckResult | null>(null);
+  const [error, setError] = useState(false);
+  const pending = useRef<AbortController | null>(null);
 
-  // console.log(result);
+  useEffect(() => () => pending.current?.abort(), []);
 
-  useEffect(() => {
-    if (!claimOrNews || isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-
-    setError("");
-    fetchFactCheck(claimOrNews)
-      .then(([res, html, tempReferences, tempReferencesTitles]) => {
-        setResult(res);
-        setGoogleHtml(html);
-        setResReferences(tempReferences);
-        setResReferencesTitles(tempReferencesTitles);
-        isFirstResult.current = false;
-      })
-      .catch((err) => {
-        console.error("Fact-check request failed:", err instanceof Error ? err.message : err);
-        setError(err instanceof Error ? err.message : "Fact-check request failed");
-      });
-  }, [claimOrNews]);
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey) {
-      e.preventDefault();
-      setClaimOrNews(input);
-      setInput("");
-      setResult("");
-      setError("");
+  const submit = async () => {
+    const claim = input.trim();
+    if (!claim || pending.current) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    setLoading(true);
+    setError(false);
+    setResult(null);
+    try {
+      setResult(await fetchFactCheck(claim, controller.signal));
+    } catch {
+      if (!controller.signal.aborted) setError(true);
+    } finally {
+      pending.current = null;
+      setLoading(false);
     }
   };
 
-  const handleOnClick = () => {
-    setClaimOrNews(input);
-    setInput("");
-    setResult("");
-    setError("");
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void submit();
+    }
   };
 
   return (
     <div className={styles["fact-check-body"]}>
-      {result.length === 0 && claimOrNews.length === 0 ? (
+      {!result && !loading ? (
         <div>
           <h1>Fact Check</h1>
           <h3>Reveal The Truth Behind Everything*</h3>
@@ -90,39 +73,45 @@ export default function FactCheck() {
       )}
       <textarea
         value={input}
-        onChange={(e) => setInput(e.target.value)}
+        readOnly={loading}
+        onChange={(e) => {
+          setInput(e.target.value);
+          setResult(null);
+          setError(false);
+        }}
         onKeyDown={handleKeyDown}
         placeholder="Enter a claim or a news story"
         className={styles["input"]}
       />
-      {result.length > 0 ? (
+      {result ? (
         <div className={styles["result-container"]}>
           <div className={styles["result"]}>
-            <ReactMarkdown>{result}</ReactMarkdown>
+            <ReactMarkdown disallowedElements={["img", "a"]} unwrapDisallowed>
+              {result.assessment}
+            </ReactMarkdown>
           </div>
           <p className={styles["ai-warning"]}>
-            This verdict was generated by Google&apos;s Gemini AI, and it can
-            be wrong. The sources below are the evidence it used. Cross-check
-            them before you act on this.
+            AI assessments can be wrong. Check the evidence before acting on a claim.
           </p>
-          <div dangerouslySetInnerHTML={{ __html: googleHtml }}></div>
-          <details className={styles["references"]}>
-            <summary className={styles["references-summary"]}>
-              References
-            </summary>
-            <ul>
-              {resReferences.map((ref, i) => (
-                <li key={i}>
-                  <a href={ref} className={styles["reference-link"]}>
-                    {resReferencesTitles[i]}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </details>
+          {result.references.length > 0 && (
+            <details className={styles["references"]}>
+              <summary className={styles["references-summary"]}>
+                References
+              </summary>
+              <ol>
+                {result.references.map((ref, i) => (
+                  <li key={ref}>
+                    <a href={ref} className={styles["reference-link"]}>
+                      {result.referenceTitles[i] || ref}
+                    </a>
+                  </li>
+                ))}
+              </ol>
+            </details>
+          )}
         </div>
-      ) : claimOrNews.length > 0 ? (
-        <div className={styles["loading-result"]}>Fact Checking...</div>
+      ) : loading ? (
+        <div role="status" className={styles["loading-result"]}>Fact Checking...</div>
       ) : (
         <div className={styles["empty-result"]}></div>
       )}
@@ -132,7 +121,7 @@ export default function FactCheck() {
           Something went wrong while fact-checking. Please try again.
         </p>
       )}
-      <button className={styles["submit-btn"]} onClick={handleOnClick}>
+      <button className={styles["submit-btn"]} disabled={loading || !input.trim()} onClick={submit}>
         Check
       </button>
     </div>

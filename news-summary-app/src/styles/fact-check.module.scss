@@ -95,9 +95,7 @@
 }
 
 .result-container{
-    max-height: 0rem;
-    overflow: hidden;
-    animation: appearing 1.5s ease-out forwards;
+    overflow-wrap: anywhere;
     border: 1px solid #ddd;
     border-radius: 1rem;
     background-color: white;
@@ -171,7 +169,7 @@
         align-items: center;
     }
 
-    ul{
+    ol{
         overflow-wrap: anywhere;
         padding-left: 1.25rem;
         margin-top: 0.5rem;
@@ -194,13 +192,3 @@
     list-style: none;
 }
 
-@keyframes appearing{
-    0%{
-        opacity: 0;
-        max-height: 0;
-    }
-    100%{
-        opacity: 1;
-        max-height: 200rem;
-    }
-}
