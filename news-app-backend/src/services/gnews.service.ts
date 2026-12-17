@@ -1,5 +1,7 @@
 import axios from "axios";
-import dayjs, { Dayjs } from "dayjs";
+import { Dayjs } from "dayjs";
+import { newsDay, newsWindow } from "./news-window.js";
+import { fetchPublisherUrls } from "./publisher-feeds.js";
 import { ArticleUrls } from "../types.js";
 import {
   httpsAgent,
@@ -23,18 +25,35 @@ import {
 // extraction, Gemini) still runs concurrently.
 const gnewsLimiter = new GNewsRateLimiter(GNEWS_MIN_INTERVAL_MS);
 
+const discoveryCache = new Map<string, { urls: ArticleUrls; until: number }>();
+const pendingDiscovery = new Map<string, Promise<ArticleUrls>>();
+
 export async function fetchArticleUrls(
+  day: Dayjs, category: string, numNews: number,
+): Promise<ArticleUrls> {
+  const key = `${category}|${newsDay(day)}`;
+  const cached = discoveryCache.get(key);
+  if (cached && cached.until > Date.now()) return cached.urls.slice(0, numNews);
+  let pending = pendingDiscovery.get(key);
+  if (!pending) {
+    pending = discoverArticleUrls(day, category, 10).then((urls) => {
+      if (discoveryCache.size >= 128) discoveryCache.delete(discoveryCache.keys().next().value!);
+      discoveryCache.set(key, { urls, until: Date.now() + (urls.length ? 300_000 : 30_000) });
+      return urls;
+    }).finally(() => pendingDiscovery.delete(key));
+    pendingDiscovery.set(key, pending);
+  }
+  return (await pending).slice(0, numNews);
+}
+
+async function discoverArticleUrls(
   dayjsDay: Dayjs,
   category: string,
   numNews: number,
 ): Promise<ArticleUrls> {
   const urls: ArticleUrls = [];
 
-  const utcStartDate =
-    dayjsDay.startOf("day").utc().format("YYYY-MM-DDTHH:mm:ss.SSS") + "Z";
-  const utcEndDate = dayjsDay.isBefore(dayjs(), "day")
-    ? dayjsDay.endOf("day").utc().format("YYYY-MM-DDTHH:mm:ss.SSS") + "Z"
-    : dayjs().utc().format("YYYY-MM-DDTHH:mm:ss.SSS") + "Z";
+  const { from: utcStartDate, to: utcEndDate } = newsWindow(dayjsDay);
 
   let response;
   for (let attempt = 0; ; attempt++) {
@@ -88,10 +107,13 @@ export async function fetchArticleUrls(
   }
 
   for (const article of articles) {
-    if (article && article.url) {
+    const published = Date.parse(article?.publishedAt);
+    if (article && typeof article.url === "string" &&
+        Number.isFinite(published) && published >= Date.parse(utcStartDate) &&
+        published <= Date.parse(utcEndDate)) {
       urls.push(article.url);
     } else {
-      logger.warn("Skipped a GNews article with no url", { category });
+      logger.warn("Skipped a GNews article with missing URL or invalid publication date", { category });
     }
   }
 
@@ -101,7 +123,14 @@ export async function fetchArticleUrls(
     received: articles.length,
     usable: urls.length,
     totalAvailable: response.data?.totalArticles,
+    status: response.status,
+    from: utcStartDate,
+    to: utcEndDate,
   });
 
-  return urls;
+  if (urls.length < numNews) {
+    const fallback = await fetchPublisherUrls(dayjsDay, category, numNews);
+    urls.push(...fallback.filter((url) => !urls.includes(url)));
+  }
+  return urls.slice(0, numNews);
 }
