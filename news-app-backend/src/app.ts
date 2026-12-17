@@ -25,7 +25,7 @@ import {
 import { fetchArticleUrls } from "./services/gnews.service.js";
 import { extractArticleTexts } from "./services/article.service.js";
 import { isCompleteSummary, summarizeArticles } from "./services/gemini.service.js";
-import { factCheckClaim } from "./services/fact-check.service.js";
+import { factCheckClaim, FactCheckError } from "./services/fact-check.service.js";
 import {
   NEWS_CATEGORIES,
   MAX_NUM_NEWS,
@@ -274,8 +274,9 @@ factCheckRouter.post(
         await factCheckClaim(claim.trim());
       res.json({ assessment, searchHtml, references, referenceTitles });
     } catch (error) {
-      logger.error("Failed to fact-check the claim", error, { claimLength: claim.trim().length });
-      res.status(500).json({ error: "Failed to fact-check the claim" });
+      const failure = error instanceof FactCheckError ? error : new FactCheckError("FACT_CHECK_FAILED", 500);
+      logger.error("Failed to fact-check the claim", failure);
+      res.status(failure.status).json({ error: "Failed to fact-check the claim", code: failure.code });
     }
   },
 );
