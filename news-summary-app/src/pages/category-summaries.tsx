@@ -1,5 +1,5 @@
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import styles from "../styles/category-summaries.module.scss";
 import advancedFormat from "dayjs/plugin/advancedFormat.js";
@@ -63,7 +63,6 @@ export default function CategorySummaries() {
     // spaces out its GNews calls (and dedupes/caches repeats), so parallel
     // requests here no longer risk the per-second GNews limit — previously
     // the page waited for the slower of two sequential pipelines.
-    let failures = 0;
     let settled = 0;
     const onSettled = () => {
       if (controller.signal.aborted) return;
@@ -72,17 +71,14 @@ export default function CategorySummaries() {
     };
     const onFailure = (error: unknown) => {
       if (controller.signal.aborted) return;
-      failures++;
       console.error(
         `[summaries] failed to load summaries for ${category}:`,
         error instanceof Error ? error.message : error,
       );
-      // Only surface the error state when neither day produced anything.
-      if (failures === 2) {
-        setLoadError(
-          error instanceof Error ? error.message : "Failed to load summaries",
-        );
-      }
+      // One failed day must remain visible even if the other day succeeds.
+      setLoadError(
+        error instanceof Error ? error.message : "Failed to load summaries",
+      );
     };
 
     fetchSummaries(previouosDate, 10, "previous-day")
@@ -132,24 +128,27 @@ export default function CategorySummaries() {
         </button>
       </div>
       <hr className={styles["header-divider"]} />
+      {loadError && (
+        <p role="alert" className={styles["load-error"]}>
+          Some summaries could not be loaded. Please try again.
+        </p>
+      )}
       {summaries.length > 0 ? (
         summaries.map((summary, i) => (
-          <>
+          <Fragment key={urls[i]}>
             <a
               href={urls[i]}
               className={styles["articles-link"]}
               target="_blank"
-              key={i}
+              rel="noopener noreferrer"
             >
               <ReactMarkdown>{summary}</ReactMarkdown>
             </a>
             <hr className={styles["articles-divider"]} />
-          </>
+          </Fragment>
         ))
       ) : loadError ? (
-        <p role="alert" className={styles["load-error"]}>
-          Couldn’t load the summaries right now. Please try again.
-        </p>
+        null
       ) : loaded ? (
         <p className={styles["load-error"]}>
           No articles available for this day yet. Please check back later.
