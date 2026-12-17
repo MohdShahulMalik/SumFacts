@@ -61,6 +61,17 @@ export class SummariesCache {
     freshMs: number,
     staleMs: number,
   ): void {
+    if (value.summarizedArticles.length !== value.urls.length) return;
+    if (value.summarizedArticles.length === 0) {
+      const existing = this.liveEntry(key);
+      if (existing?.value.summarizedArticles.length) {
+        // Keep the positive result, but throttle another empty refresh.
+        existing.freshUntil = Math.min(this.now() + 30_000, existing.staleUntil);
+        return;
+      }
+      freshMs = Math.min(freshMs, 30_000);
+      staleMs = Math.min(staleMs, 30_000);
+    }
     // Map preserves insertion order: evict oldest first past the cap.
     if (!this.entries.has(key) && this.entries.size >= this.maxEntries) {
       const oldest = this.entries.keys().next().value;

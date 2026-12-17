@@ -1,6 +1,36 @@
 import { SummariesCache } from "../src/services/summaries-cache.js";
 
 describe("SummariesCache", () => {
+  it("retries cold empty results after 30 seconds instead of the positive TTL", async () => {
+    let now = 0;
+    const cache = new SummariesCache(() => now);
+    let calls = 0;
+    const produce = async () => {
+      calls++;
+      return { summarizedArticles: [], urls: [] };
+    };
+    await cache.getOrRevalidate("empty", 900_000, 3_600_000, produce);
+    now = 29_999;
+    await cache.getOrRevalidate("empty", 900_000, 3_600_000, produce);
+    expect(calls).toBe(1);
+    now = 30_001;
+    await cache.getOrRevalidate("empty", 900_000, 3_600_000, produce);
+    expect(calls).toBe(2);
+  });
+
+  it("keeps a positive stale result after an empty refresh without extending hard expiry", async () => {
+    let now = 0;
+    const cache = new SummariesCache(() => now);
+    const good = { summarizedArticles: ["complete"], urls: ["url"] };
+    await cache.getOrRevalidate("k", 100, 60_000, async () => good);
+    now = 101;
+    await cache.getOrRevalidate("k", 100, 60_000, async () => ({ summarizedArticles: [], urls: [] }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(cache.get("k")).toEqual(good);
+    now = 60_001;
+    expect(cache.get("k")).toBeUndefined();
+  });
+
   it("dedupes concurrent producers for the same key", async () => {
     const cache = new SummariesCache();
     let calls = 0;
