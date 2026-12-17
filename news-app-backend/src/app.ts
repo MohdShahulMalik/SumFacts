@@ -23,6 +23,7 @@ import {
   SummariesResult,
 } from "./services/summaries-cache.js";
 import { fetchArticleUrls } from "./services/gnews.service.js";
+import { newsDay } from "./services/news-window.js";
 import { extractArticleTexts } from "./services/article.service.js";
 import { isCompleteSummary, summarizeArticles } from "./services/gemini.service.js";
 import { factCheckClaim, FactCheckError } from "./services/fact-check.service.js";
@@ -131,7 +132,7 @@ newsSummariesRouter.post(
       return;
     }
     const dayjsDay: Dayjs = dayjs(day);
-    if (!dayjsDay.isValid() || dayjsDay.isAfter(dayjs(), "day")) {
+    if (!dayjsDay.isValid() || newsDay(dayjsDay) > newsDay(dayjs())) {
       res.status(400).json({ error: "The chosen date is invalid or in the future" });
       return;
     }
@@ -148,8 +149,8 @@ newsSummariesRouter.post(
     }
 
     const requestContext = { category, day, numNews };
-    const isToday = dayjsDay.isSame(dayjs(), "day");
-    const cacheKey = `${category}|${dayjsDay.format("YYYY-MM-DD")}|${numNews}`;
+    const isToday = newsDay(dayjsDay) === newsDay(dayjs());
+    const cacheKey = `${category}|${newsDay(dayjsDay)}|${numNews}`;
 
     // No bare cache.get() fast path here: for today, a stale entry must
     // trigger a background revalidation (getOrRevalidate) instead of being
@@ -182,11 +183,7 @@ newsSummariesRouter.post(
         numNews,
       );
       if (fetchedUrls.length === 0) {
-        // Legitimate empty result, not a failure: e.g. today's window on
-        // the free plan is empty for ~12h after midnight (article delay).
-        // Return empty so the client shows its no-articles state instead
-        // of an error.
-        logger.warn("GNews returned no articles; serving empty result", {
+        logger.warn("No dated articles from provider or publisher feeds", {
           ...requestContext,
         });
         return { summarizedArticles: [], urls: [] };
@@ -197,6 +194,7 @@ newsSummariesRouter.post(
       }
 
       const summarized = await summarizeArticles(articles);
+      if (!summarized.length) throw new Error("No complete summaries could be generated");
       // Keep summaries aligned with the urls they actually came from;
       // articles that failed extraction/summarization are dropped.
       const summariesResult: SummariesResult = {
