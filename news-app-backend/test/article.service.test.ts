@@ -1,4 +1,20 @@
-import { isRetryableExtractionError } from "../src/services/article.service.js";
+import { isRetryableExtractionError, readArticleBody } from "../src/services/article.service.js";
+
+describe("readArticleBody", () => {
+  const title = "City council considers bridge plan";
+  const description = "Read the latest on the city council's bridge proposal and what it could mean for commuters in the surrounding neighborhoods.";
+
+  it("does not substitute a headline or description for the article body", () => {
+    expect(readArticleBody({ title, description })).toBeUndefined();
+    expect(readArticleBody({ title, description, content: `<h1>${title}</h1><p>${description}</p>` })).toBeUndefined();
+    expect(readArticleBody({ title, description, content: `<h1>${title}</h1>` })).toBeUndefined();
+  });
+
+  it("keeps a short article body and preserves spaces between blocks", () => {
+    expect(readArticleBody({ title, description, content: "<p>The council approved the bridge.</p><p>It opens in May.</p>" }))
+      .toBe("The council approved the bridge. It opens in May.");
+  });
+});
 
 describe("isRetryableExtractionError", () => {
   it("retries timeouts and aborts", () => {

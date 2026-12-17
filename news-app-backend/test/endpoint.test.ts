@@ -1,4 +1,5 @@
 import dayjs from "dayjs";
+import { isValidSummaryBatch } from "../src/services/summary-format.js";
 
 jasmine.DEFAULT_TIMEOUT_INTERVAL = 100000; // Set the default timeout to 10 seconds
 
@@ -18,16 +19,7 @@ describe("API Endpoint Tests", () => {
         expect(response.status).toBe(200);
     
         const data =  await response.json();
-        console.log(data);          //this was for testing purposes only(yeah I know, a test inside a test, how amazing😅)
-
-        expect(data).toBeDefined();
-        expect(data).toEqual(jasmine.any(Object));
-        expect("summarizedArticles" in data).toBeTrue();
-        expect("urls" in data).toBeTrue();
-        expect(data.summarizedArticles).toEqual(jasmine.any(Array));
-        expect(data.summarizedArticles.length).toBe(5);
-
-        const allStrings = data.summarizedArticles.every((item: string): item is string => typeof item === "string");
-        expect(allStrings).toBeTrue();
+        expect(isValidSummaryBatch(data.summarizedArticles, data.urls)).toBeTrue();
+        expect(data.summarizedArticles.length).toBeLessThanOrEqual(5);
     });
 });

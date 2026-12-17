@@ -45,6 +45,27 @@ async function extractOneAttempt(url: string): Promise<ArticleData | null> {
   });
 }
 
+export function readArticleBody(
+  article: Pick<ArticleData, "content" | "title" | "description"> | null,
+): string | undefined {
+  if (!article?.content) return;
+  const $ = load(article.content);
+  $("script, style").remove();
+  $("p, div, li, h1, h2, h3").append(" ");
+  $("br").replaceWith(" ");
+  const text = $.root().text().replace(/\s+/g, " ").trim();
+  if (!text) return;
+
+  const comparable = (value = "") =>
+    value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const body = comparable(text);
+  const title = comparable(article.title);
+  const description = comparable(article.description);
+  if (!body || [title, description, `${title} ${description}`.trim()].includes(body)) return;
+
+  return text.slice(0, MAX_ARTICLE_TEXT_CHARS);
+}
+
 async function extractOne(url: string): Promise<ExtractedArticle | null> {
   let articleData: ArticleData | null = null;
   for (let attempt = 0; ; attempt++) {
@@ -69,26 +90,8 @@ async function extractOne(url: string): Promise<ExtractedArticle | null> {
     }
   }
 
-  if (articleData?.content) {
-    const text = load(articleData.content)
-      .text()
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, MAX_ARTICLE_TEXT_CHARS);
-    if (text.length >= 120) return { url, text };
-  }
-
-  // Fallback: readability rejected the body (short/blocked page) but the
-  // extractor still salvaged a description. A 120+ char description plus
-  // title can still supply facts. Gemini skips insufficient sources.
-  const description = articleData?.description?.replace(/\s+/g, " ").trim();
-  if (description && description.length >= 120) {
-    const title = articleData?.title?.trim();
-    const text = (title ? `${title}. ` : "") + description;
-    logger.info("Article extraction used description fallback", { url });
-    return { url, text: text.slice(0, MAX_ARTICLE_TEXT_CHARS) };
-  }
-  return null;
+  const text = readArticleBody(articleData);
+  return text ? { url, text } : null;
 }
 
 export async function extractArticleTexts(

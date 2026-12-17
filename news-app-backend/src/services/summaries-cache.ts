@@ -1,9 +1,6 @@
 import { logger } from "../logger.js";
-
-export type SummariesResult = {
-  summarizedArticles: string[];
-  urls: string[];
-};
+import type { SummariesResult } from "../types.js";
+import { isValidSummaryBatch } from "./summary-format.js";
 
 type CacheEntry = {
   value: SummariesResult;
@@ -52,6 +49,7 @@ export class SummariesCache {
   }
 
   set(key: string, value: SummariesResult, ttlMs: number): void {
+    if (!isValidSummaryBatch(value.summarizedArticles, value.urls)) return;
     this.setWithWindows(key, value, ttlMs, ttlMs);
   }
 
@@ -61,7 +59,6 @@ export class SummariesCache {
     freshMs: number,
     staleMs: number,
   ): void {
-    if (value.summarizedArticles.length !== value.urls.length) return;
     if (value.summarizedArticles.length === 0) {
       const existing = this.liveEntry(key);
       if (existing?.value.summarizedArticles.length) {
@@ -96,6 +93,9 @@ export class SummariesCache {
 
     const promise = produce()
       .then((value) => {
+        if (!isValidSummaryBatch(value.summarizedArticles, value.urls)) {
+          throw new Error("Invalid summaries result");
+        }
         this.setWithWindows(key, value, freshMs, staleMs);
         return value;
       })

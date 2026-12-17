@@ -10,6 +10,12 @@ import LoadingSkeleton from "../components/loading-skeleton";
 
 dayjs.extend(advancedFormat);
 
+type SummariesResponse = {
+  summarizedArticles: string[];
+  urls: string[];
+  insufficientSourceContent?: true;
+};
+
 export default function CategorySummaries() {
   let { category } = useParams();
   category = category as string;
@@ -19,6 +25,7 @@ export default function CategorySummaries() {
   const [previousDayUrls, setPreviousDayUrls] = useState<string[]>([]);
   const [date, setDate] = useState(dayjs());
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [insufficientSourceContent, setInsufficientSourceContent] = useState(false);
   // True once both day requests have settled (success or failure), so an
   // empty-but-successful response can show the no-articles state instead
   // of the loading skeleton forever.
@@ -35,6 +42,7 @@ export default function CategorySummaries() {
     setPreviousDaySummaries([]);
     setPreviousDayUrls([]);
     setLoadError(null);
+    setInsufficientSourceContent(false);
     setLoaded(false);
 
     const previouosDate = date.subtract(1, "day").toISOString();
@@ -48,7 +56,7 @@ export default function CategorySummaries() {
         },
         body: JSON.stringify({ day, numNews }),
         signal: controller.signal,
-      }).then(async (res) => {
+      }).then(async (res): Promise<SummariesResponse> => {
         if (!res.ok) {
           const body = await res.text().catch(() => "(unreadable body)");
           console.error(
@@ -86,6 +94,7 @@ export default function CategorySummaries() {
         if (controller.signal.aborted) return;
         setPreviousDaySummaries(previousDayNews.summarizedArticles ?? []);
         setPreviousDayUrls(previousDayNews.urls ?? []);
+        if (previousDayNews.insufficientSourceContent) setInsufficientSourceContent(true);
       })
       .catch(onFailure)
       .finally(onSettled);
@@ -95,6 +104,7 @@ export default function CategorySummaries() {
         if (controller.signal.aborted) return;
         setCurrentDaySummaries(currentDayNews.summarizedArticles ?? []);
         setCurrentDayUrls(currentDayNews.urls ?? []);
+        if (currentDayNews.insufficientSourceContent) setInsufficientSourceContent(true);
       })
       .catch(onFailure)
       .finally(onSettled);
@@ -133,6 +143,13 @@ export default function CategorySummaries() {
           Some summaries could not be loaded. Please try again.
         </p>
       )}
+      {loaded && insufficientSourceContent && (
+        <p className={styles["empty-state"]}>
+          {summaries.length
+            ? "Some articles did not have enough accessible reporting to summarize."
+            : "The available articles did not have enough accessible reporting to summarize."}
+        </p>
+      )}
       {summaries.length > 0 ? (
         summaries.map((summary, i) => (
           <Fragment key={urls[i]}>
@@ -142,20 +159,20 @@ export default function CategorySummaries() {
               target="_blank"
               rel="noopener noreferrer"
             >
-              <ReactMarkdown>{summary}</ReactMarkdown>
+              <ReactMarkdown allowedElements={["h3", "ul", "li", "p", "strong", "em"]} unwrapDisallowed>
+                {summary}
+              </ReactMarkdown>
             </a>
             <hr className={styles["articles-divider"]} />
           </Fragment>
         ))
-      ) : loadError ? (
-        null
-      ) : loaded ? (
-        <p className={styles["load-error"]}>
+      ) : !loaded && !loadError ? (
+        <LoadingSkeleton />
+      ) : !loadError && !insufficientSourceContent ? (
+        <p className={styles["empty-state"]}>
           No articles available for this day yet. Please check back later.
         </p>
-      ) : (
-        <LoadingSkeleton />
-      )}
+      ) : null}
     </main>
   );
 }

@@ -10,7 +10,7 @@ import path from "path";
 import dayjs, { Dayjs } from "dayjs";
 import type {
   NewsCategoryParam,
-  SummarizedArticles,
+  SummariesResult,
   ErrorResponse,
   NewsDay,
   ArticleUrls,
@@ -18,14 +18,12 @@ import type {
   FactCheckResponse,
 } from "./types.js";
 import { addSummaries, getSummaries } from "./database.js";
-import {
-  SummariesCache,
-  SummariesResult,
-} from "./services/summaries-cache.js";
+import { SummariesCache } from "./services/summaries-cache.js";
 import { fetchArticleUrls } from "./services/gnews.service.js";
 import { newsDay } from "./services/news-window.js";
 import { extractArticleTexts } from "./services/article.service.js";
-import { isCompleteSummary, summarizeArticles } from "./services/gemini.service.js";
+import { summarizeArticles } from "./services/gemini.service.js";
+import { isValidSummaryBatch } from "./services/summary-format.js";
 import { factCheckClaim, FactCheckError } from "./services/fact-check.service.js";
 import {
   NEWS_CATEGORIES,
@@ -105,7 +103,7 @@ newsSummariesRouter.post(
   async (
     req: Request<
       NewsCategoryParam,
-      SummarizedArticles | ErrorResponse,
+      SummariesResult | ErrorResponse,
       NewsDay,
       null
     >,
@@ -161,10 +159,8 @@ newsSummariesRouter.post(
       // summaries are never persisted, so skip the read entirely.
       if (!isToday) {
         const newsRecord = await getSummaries(dayjsDay, category, numNews);
-        if (newsRecord && Array.isArray(newsRecord.summaries) &&
-            Array.isArray(newsRecord.urls) && newsRecord.summaries.length > 0 &&
-            newsRecord.summaries.length === newsRecord.urls.length &&
-            newsRecord.summaries.every(isCompleteSummary)) {
+        if (newsRecord && isValidSummaryBatch(newsRecord.summaries, newsRecord.urls) &&
+            newsRecord.summaries.length > 0) {
           logger.info("Serving persisted summaries", {
             ...requestContext,
             count: newsRecord.summaries.length,
@@ -189,12 +185,10 @@ newsSummariesRouter.post(
         return { summarizedArticles: [], urls: [] };
       }
       const articles = await extractArticleTexts(fetchedUrls);
-      if (articles.length === 0) {
-        throw new Error("failed to extract articles");
-      }
-
       const summarized = await summarizeArticles(articles);
-      if (!summarized.length) throw new Error("No complete summaries could be generated");
+      if (!summarized.length) {
+        return { summarizedArticles: [], urls: [], insufficientSourceContent: true };
+      }
       // Keep summaries aligned with the urls they actually came from;
       // articles that failed extraction/summarization are dropped.
       const summariesResult: SummariesResult = {

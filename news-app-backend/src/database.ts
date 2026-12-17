@@ -5,6 +5,7 @@ import dayjs, { Dayjs } from "dayjs";
 import utc from "dayjs/plugin/utc.js";
 import { NewsSummaries, NewsSummariesRecord } from "./types.js";
 import { logger } from "./logger.js";
+import { SUMMARY_CACHE_VERSION } from "./services/summary-format.js";
 
 dotenv.config();
 dayjs.extend(utc);
@@ -64,8 +65,12 @@ export async function closeDB(){
     }
 }
 
+function summariesRecordId(day: Dayjs, category: string, numNews: number): RecordId {
+    return new RecordId(`summaries-${category}`, `${SUMMARY_CACHE_VERSION}-${day.utc().format("YYYY-MM-DD")}-${numNews}`);
+}
+
 export async function addSummaries(day: Dayjs, summaries: string[], urls: string[], category: string, numNews: number): Promise<NewsSummariesRecord | undefined> {
-    const recordId = new RecordId(`summaries-${category}`, `${day.format("YYYY-MM-DD")}-${numNews}`);
+    const recordId = summariesRecordId(day, category, numNews);
     try{
        const rec = await db
             // Replace a rejected cache entry only after regeneration succeeds.
@@ -80,7 +85,7 @@ export async function addSummaries(day: Dayjs, summaries: string[], urls: string
 }
 
 export async function getSummaries(day: Dayjs, category: string, numNews: number): Promise<NewsSummariesRecord | undefined> {
-    const recordId = new RecordId(`summaries-${category}`, `${day.format("YYYY-MM-DD")}-${numNews}`);
+    const recordId = summariesRecordId(day, category, numNews);
     try{
         const record = await db.select<NewsSummaries>(recordId);
         return record;
@@ -93,7 +98,7 @@ export async function getSummaries(day: Dayjs, category: string, numNews: number
 }
 
 export async function recExists(day: Dayjs, category: string, numNews: number): Promise<boolean>{
-    const recId = new RecordId(`summaries-${category}`, `${day.format("YYYY-MM-DD")}-${numNews}`);
+    const recId = summariesRecordId(day, category, numNews);
 
     try {
         await db.select<NewsSummaries>(recId);

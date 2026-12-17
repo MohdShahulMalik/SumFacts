@@ -80,9 +80,13 @@
     color: rgba(235, 235, 235, 1);
 }
 
-.load-error{
+.load-error,
+.empty-state{
     text-align: center;
-    color: #a03028;
     line-height: 1.6;
     padding: 1rem;
+}
+
+.load-error{
+    color: #a03028;
 }

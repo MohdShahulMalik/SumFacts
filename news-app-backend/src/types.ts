@@ -13,8 +13,10 @@ export type NewsDay = {
 
 export type ArticleUrls = string[];
 
-export type SummarizedArticles = {
+export type SummariesResult = {
     summarizedArticles: string[];
+    urls: string[];
+    insufficientSourceContent?: true;
 };
 
 export type ErrorResponse = {

@@ -8,6 +8,7 @@ import {
 import dayjs from "dayjs";
 import { NewsSummariesRecord } from "../src/types.js";
 import { RecordId } from "surrealdb";
+import { SUMMARY_CACHE_VERSION } from "../src/services/summary-format.js";
 
 describe("Database Operations", () => {
   beforeEach(async () => {
@@ -20,9 +21,12 @@ describe("Database Operations", () => {
 
   it("should add summaries to the database, retrieve them and check for their existence", async () => {
     const day = dayjs("2004-07-17");
-    const summaries = ["Maxum was born", "Congress won the elections"];
+    const summaries = [
+      "### Bridge opens\n\n- The bridge opened on Monday.",
+      "### Council election result\n\n- Congress won the election.",
+    ];
     const category = "general";
-    const urls = ["url1", "url2"];
+    const urls = ["https://example.org/bridge", "https://example.org/election"];
     const numNews = 5;
 
     const result: NewsSummariesRecord = (await addSummaries(
@@ -36,7 +40,7 @@ describe("Database Operations", () => {
     expect(result.id).toEqual(
       new RecordId(
         `summaries-${category}`,
-        `${day.format("YYYY-MM-DD")}-${numNews}`,
+        `${SUMMARY_CACHE_VERSION}-${day.utc().format("YYYY-MM-DD")}-${numNews}`,
       ),
     );
     expect(result.summaries).toEqual(summaries);
@@ -51,7 +55,7 @@ describe("Database Operations", () => {
     expect(result2.id).toEqual(
       new RecordId(
         `summaries-${category}`,
-        `${day.format("YYYY-MM-DD")}-${numNews}`,
+        `${SUMMARY_CACHE_VERSION}-${day.utc().format("YYYY-MM-DD")}-${numNews}`,
       ),
     );
     expect(result2.summaries).toEqual(summaries);
