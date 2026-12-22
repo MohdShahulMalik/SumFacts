@@ -1,3 +1,9 @@
+@mixin tall-desktop {
+    @media (min-width: 75rem) and (min-height: 80rem) and (orientation: portrait) {
+        @content;
+    }
+}
+
 @mixin flex-center{
     display: flex;
     justify-content: center;
