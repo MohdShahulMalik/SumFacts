@@ -123,6 +123,19 @@
     margin: 0;
 }
 
+@media (min-width: 64rem) and (max-aspect-ratio: 4/5){
+    .news-categories-list{
+        margin-block: 2rem;
+        row-gap: min(2.5svh, 3.5rem);
+        font-size: clamp(1rem, 1.25svh, 1.5rem);
+    }
+
+    .news-category-img{
+        width: clamp(4rem, 6.5svh, 9rem);
+        height: clamp(4rem, 6.5svh, 9rem);
+    }
+}
+
 @media (width <= 480px){
     .user-header{
         column-gap: 1rem;
