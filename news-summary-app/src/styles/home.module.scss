@@ -85,6 +85,70 @@ h4{
     font-weight: normal;
 }
 
+@include i.tall-desktop {
+    .home-body {
+        max-width: 38rem;
+    }
+
+    .tag {
+        letter-spacing: -0.035em;
+        margin-bottom: 1.25rem;
+    }
+
+    .extended-despricption {
+        font-size: 1.125rem;
+        line-height: 1.55;
+        text-wrap: balance;
+    }
+
+    .app-description {
+        padding-bottom: 1.75rem;
+    }
+
+    .login {
+        width: 14rem;
+        height: 2.75rem;
+        padding: 0;
+    }
+
+    .app-quick-descriptions {
+        flex-direction: column;
+        max-width: 32rem;
+        padding-top: min(2svh, 2rem);
+
+        .quick-description {
+            display: grid;
+            grid-template-columns: min(11svh, 10rem) 1fr;
+            gap: 0.5rem 2rem;
+            padding-block: min(2.5svh, 2.25rem);
+
+            & + .quick-description {
+                border-top: 1px solid #ddd;
+            }
+
+            .quick-description-img {
+                grid-row: span 2;
+                width: 100%;
+                height: auto;
+            }
+
+            h3, h4 {
+                text-align: left;
+            }
+
+            h3 {
+                align-self: end;
+                font-size: 1.375rem;
+            }
+
+            h4 {
+                align-self: start;
+                line-height: 1.5;
+            }
+        }
+    }
+}
+
 @media (width <= 870px){
     .home-body{
         width: min(100% - 2rem, 45rem);
