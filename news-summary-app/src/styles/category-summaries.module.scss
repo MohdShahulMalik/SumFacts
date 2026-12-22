@@ -90,3 +90,16 @@
 .load-error{
     color: #a03028;
 }
+
+@include i.tall-desktop {
+    .summaries-body {
+        max-width: 48rem;
+    }
+
+    .articles-link {
+        // Use the page gutters for the hover border without reflowing the article.
+        margin-inline: -1rem;
+        padding-inline: 1rem;
+        line-height: 1.5;
+    }
+}

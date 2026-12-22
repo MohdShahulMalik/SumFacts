@@ -136,6 +136,26 @@
     }
 }
 
+@include i.tall-desktop {
+    .summaries-body {
+        max-width: 48rem;
+    }
+
+    .user-header {
+        height: 12svh;
+    }
+
+    .news-categories-list {
+        font-size: inherit;
+        row-gap: min(2.5svh, 2.25rem);
+    }
+
+    .news-category-img {
+        width: min(6.5svh, 6rem);
+        height: min(6.5svh, 6rem);
+    }
+}
+
 @media (width <= 480px){
     .user-header{
         column-gap: 1rem;
