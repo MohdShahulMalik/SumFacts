@@ -155,6 +155,25 @@
     }
 }
 
+@include i.tall-desktop {
+    .divider {
+        margin-block: 1.25rem;
+    }
+
+    .visual-description {
+        margin-top: 0;
+
+        .two-men-img {
+            max-height: 15rem;
+        }
+    }
+
+    .get-started-container {
+        margin-top: 1.5rem;
+        padding-block: 1.5rem;
+    }
+}
+
 @media (width <= 700px){
     .app-quick-descriptions{
         flex-direction: column;
