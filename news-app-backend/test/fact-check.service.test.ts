@@ -18,11 +18,38 @@ function response(citations = [citation], finishReason = "STOP", verdict = "True
 
 describe("grounded fact checks", () => {
   let get: jasmine.Spy;
+  let apiKey: string | undefined;
   beforeEach(() => {
+    apiKey = process.env.TAVILY_API_KEY;
+    delete process.env.TAVILY_API_KEY;
     get = spyOn(axios, "get");
     get.and.callFake(async (url: string) => ({
       data: url.includes("wikipedia") ? { batchcomplete: true, query: { pages } } : "<rss><channel/></rss>",
     }));
+  });
+  afterEach(() => {
+    if (apiKey === undefined) delete process.env.TAVILY_API_KEY;
+    else process.env.TAVILY_API_KEY = apiKey;
+  });
+
+  it("assesses Tavily article text and renders only validated source quotes", async () => {
+    process.env.TAVILY_API_KEY = "test-key";
+    const article = `${quote} The release followed several years of testing.`;
+    const url = "https://example.com/history";
+    const post: jasmine.Spy = spyOn(axios, "post");
+    post.and.callFake(async (target: string) =>
+      target === "https://api.tavily.com/search"
+        ? { data: { results: [{ title: "Device history", url, raw_content: article }] } }
+        : response([{ source: 1, quote: citation.quote }]));
+    const first = factCheckClaim("Device launched");
+    expect(factCheckClaim("Device launched")).toBe(first);
+    const result = await first;
+    expect(get).not.toHaveBeenCalled();
+    expect(post.calls.count()).toBe(2);
+    const input = JSON.parse(post.calls.mostRecent().args[1].contents[0].parts[0].text);
+    expect(input.evidence[0].text).toBe(article);
+    expect(result.references).toEqual([url]);
+    expect(result.assessment).toBe(`**True**\n\n“${quote}” [1]`);
   });
 
   it("shares only simultaneous identical claims and returns aligned, cited sources", async () => {
