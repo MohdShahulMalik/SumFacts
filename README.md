@@ -1,6 +1,6 @@
 # SumFacts: AI-Powered News Summarizer & Fact-Checker
 
-**SumFacts** is a full-stack web application designed to tackle information overload and the spread of misinformation. It provides users with AI-generated summaries of the latest news and an on-demand tool to fact-check claims using Google Search grounding.
+**SumFacts** is a full-stack web application with AI-generated news summaries and on-demand fact-checking. Tavily retrieves web evidence, and Gemini assesses claims against that evidence with validated quotes and source links.
 
 [![License: ISC](https://img.shields.io/badge/License-ISC-blue.svg)](https://opensource.org/licenses/ISC)
 
@@ -16,7 +16,7 @@ SumFacts addresses these challenges by offering a dual-purpose platform that lev
 
 - **AI-Powered News Summarization**: Aggregates top news stories from the GNews API across eight different categories. The backend then uses the **Google Gemini API** to generate concise, easy-to-read bullet-point summaries, allowing users to grasp key information in seconds.
 
-- **On-Demand Fact-Checking**: Empowers users to verify claims or news they encounter. By leveraging **Google's Gemini API with Search grounding**, the tool assesses the factuality of a statement and provides references from trusted web sources, directly combating misinformation.
+- **On-Demand Fact-Checking**: Tavily basic search retrieves up to five sources with article text. Gemini assesses only that evidence and returns True, False, Misleading, or Insufficient. The backend validates exact quotes before displaying citations and source links. Wikipedia extracts and BBC News articles provide fallback evidence when Tavily is unavailable, has no usable article text, or has no configured key. This does not use Google's paid Search grounding.
 
 - **Efficient Backend Caching**: To optimize performance and reduce redundant API calls, the backend implements a caching system using **SurrealDB**. Summaries for a given day are stored and served directly from the database on subsequent requests, ensuring a fast user experience and efficient resource management.
 
@@ -59,6 +59,7 @@ This project is a monorepo containing a React frontend and a Node.js backend. Th
 | **TypeScript** | Ensures type safety and improves code quality. |
 | **SurrealDB** | An innovative, multi-model database for modern applications. |
 | **Google Gemini API** | Used for summarizing news articles. |
+| **Tavily Search API** | Retrieves web article text for Gemini fact-checking. |
 | **GNews API** | Fetches the latest news articles from various sources. |
 | **Cheerio** | Parses markup and provides an API for traversing/manipulating the resulting data structure. |
 | **Article Extractor** | Extracts the main content from news article URLs. |
@@ -102,7 +103,9 @@ You need one `.env` file per package, containing only secrets. Each package ship
 - Backend: copy `news-app-backend/.env.example` to `news-app-backend/.env`
 - Frontend: copy `news-summary-app/.env.example` to `news-summary-app/.env` (optional — unset values fall back to the hardcoded dev-tenant Auth0 credentials)
 
-The backend variables are `PORT`, `SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASS`, `SURREAL_NS`, `SURREAL_DB`, `GNEWS_API_KEY` and `GOOGLE_API_KEY` (the same key powers both news summarization and fact-checking, both of which run server-side).
+The backend variables are `PORT`, `SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASS`, `SURREAL_NS`, `SURREAL_DB`, `GNEWS_API_KEY`, `GOOGLE_API_KEY` and `TAVILY_API_KEY`. The Google key powers news summarization and evidence-only fact-check assessment. The Tavily key stays server-side and enables web evidence retrieval. Without it, fact-checking uses Wikipedia/BBC fallback retrieval.
+
+Each fact-check starts with one Tavily basic search, which costs one credit. Automatic advanced search and generated Tavily answers are disabled. The free plan currently includes 1,000 credits per month. Simultaneous identical claims share one request, but completed fact-checks are not cached. Tavily failures fall back without retrying or exposing upstream error bodies.
 
 ### 4. Run the Application
 
@@ -138,7 +141,7 @@ The frontend and backend are deployed together as **one Docker container**: Expr
 
 ### 1. Configure secrets
 
-Copy `news-app-backend/.env.example` to `news-app-backend/.env` and fill in your SurrealDB credentials (use `wss://...` for a hosted instance) and API keys. The variable names must match `.env.example` exactly — the code reads `SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASS`, `SURREAL_NS`, `SURREAL_DB`, `GNEWS_API_KEY` and `GOOGLE_API_KEY`.
+Copy `news-app-backend/.env.example` to `news-app-backend/.env` and fill in your SurrealDB credentials (use `wss://...` for a hosted instance) and API keys. The backend reads `SURREAL_URL`, `SURREAL_USER`, `SURREAL_PASS`, `SURREAL_NS`, `SURREAL_DB`, `GNEWS_API_KEY`, `GOOGLE_API_KEY` and `TAVILY_API_KEY`. Add `TAVILY_API_KEY` if the template does not list it.
 
 ### 2. Build and run
 
